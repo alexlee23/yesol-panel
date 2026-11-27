@@ -133,8 +133,9 @@ function loadCfg(){
   if(cfg){ drawLinks(); pickTask(LS.get('yesol_task')||'select'); }
 }
 function saveCfg(){
-  const c={owner:$('owner').value.trim(),repo:$('repo').value.trim(),token:$('token').value.trim(),haru:$('haru').value.trim()};
+  const c={owner:$('owner').value.trim(),repo:$('repo').value.trim(),token:$('token').value.replace(/[^\x21-\x7E]/g,''),haru:$('haru').value.trim()};
   if(!c.token){alert('열쇠(토큰)를 넣어주세요');return;}
+  if(!/^(github_pat_|ghp_)/.test(c.token)){alert('열쇠(토큰)는 github_pat_ 로 시작해야 합니다. 복사한 내용을 다시 확인해 주세요.');return;}
   LS.set('yesol_cfg',JSON.stringify(c)); loadCfg();
 }
 function logout(){ if(confirm('저장된 설정(열쇠)을 지우고 다시 입력할까요?')){LS.del('yesol_cfg');location.reload();} }
