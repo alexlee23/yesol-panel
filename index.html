@@ -148,7 +148,7 @@ function drawLinks(){
 }
 
 async function gh(path,opt={}){
-  const r=await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}${path}`,{...opt,headers:{'Authorization':`Bearer ${cfg.token}`,
+  const r=await fetch(`https://api.github.com/repos/${cfg.owner}/${cfg.repo}${path}`,{...opt,headers:{'Authorization':`Bearer ${String(cfg.token||'').replace(/[^\x21-\x7E]/g,'')}`,
     'Accept':opt.raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',...(opt.body?{'Content-Type':'application/json'}:{})}});
   if(r.status===401||r.status===403) throw new Error('열쇠(토큰) 오류 — 아래 [설정 다시 하기]로 다시 넣어주세요');
   if(r.status===404 && !opt.raw) throw new Error('저장소를 못 찾음 — 아이디·저장소 이름 확인');
