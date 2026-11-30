@@ -34,6 +34,7 @@
   .go{background:var(--green);color:#fff;font-size:16px}
   .go.up{background:var(--orange)}
   .sm{padding:8px 12px;font-size:14px}
+  [id^="tbtn_"]{background:#fff;border:1px solid var(--line);color:var(--sub);font-weight:600;font-size:13px;padding:7px 11px}
   .light{background:var(--green2);color:var(--green)}
   button:disabled{opacity:.45;cursor:not-allowed}
   .ghost{background:transparent;color:var(--sub);padding:6px 8px;font-weight:500;text-decoration:underline}
@@ -391,8 +392,44 @@ async function drawMalls(){
     return `<div class="mall"><h3>${m.icon} ${esc(m.name)} ${st}</h3>
       <div class="muted">${esc(m.help)} · <a href="${esc(m.link)}" target="_blank" rel="noopener">${esc(m.linkText)} ↗</a></div>
       ${m.fields.map(([k,l])=>`<label>${esc(l)} ${secretNames&&secretNames.has(k)?'<span class="ok">✔</span>':''}</label><input type="password" autocomplete="off" data-k="${k}" placeholder="${secretNames&&secretNames.has(k)?'저장됨 (바꿀 때만 새로 입력)':'여기에 붙여넣기'}">`).join('')}
-      <div class="row" style="margin-top:10px"><button class="go sm" onclick="saveMall('${m.id}')" ${secretErr==='perm'?'disabled':''}>저장</button><span class="muted" id="msg_${m.id}"></span></div></div>`;
+      <div class="row" style="margin-top:10px"><button class="go sm" onclick="saveMall('${m.id}')" ${secretErr==='perm'?'disabled':''}>저장</button><button class="sm" id="tbtn_${m.id}" onclick="testMall('${m.id}')" title="저장된 값으로 실제 연결이 되는지 시험해요">🔌 연결 테스트</button><span class="muted" id="msg_${m.id}"></span></div>
+      <div class="muted" id="tres_${m.id}" style="margin-top:6px"></div></div>`;
   }).join('');
+  MALLS.forEach(m=>showTest(m.id));
+}
+/* 연결 테스트: 깃허브에서 저장된 값으로 실제 접속해 보고 결과를 알려줌 */
+function testHtml(d){
+  if(!d) return '';
+  return `${d.ok?'<span class="ok">✅ 정상</span>':'<span class="bad">❌ 안 됨</span>'} ${esc(d.msg||'')} <span class="muted">(${esc((d.time||'').slice(5,16))} 시험)</span>`;
+}
+async function showTest(id){
+  try{ const d=JSON.parse(await gh(`/contents/results/test/${id}.json?ref=main&t=${Date.now()}`,{raw:true})); $('tres_'+id).innerHTML='마지막 테스트: '+testHtml(d); }catch(e){}
+}
+async function testMall(id){
+  const btn=$('tbtn_'+id), out=$('tres_'+id); btn.disabled=true;
+  const t0=Date.now(); const tick=()=>Math.round((Date.now()-t0)/1000);
+  const say=(t)=>{ out.innerHTML=`<span style="color:var(--orange)">⏳ ${t}</span> <span class="muted">${tick()}초 · 보통 30~40초 걸려요</span>`; };
+  say('시험 요청 보내는 중…');
+  try{
+    await gh('/actions/workflows/test.yml/dispatches',{method:'POST',body:JSON.stringify({ref:'main',inputs:{mall:id}})});
+    let runId=null;
+    for(let i=0;i<60;i++){
+      await new Promise(r=>setTimeout(r,3000));
+      if(!runId){
+        const d=await gh('/actions/workflows/test.yml/runs?per_page=5&event=workflow_dispatch');
+        const r=d.workflow_runs.find(x=>new Date(x.created_at).getTime()>=t0-20000);
+        if(!r){ say('깃허브가 준비하는 중…'); continue; } runId=r.id;
+      }
+      const r=await gh(`/actions/runs/${runId}`);
+      if(r.status!=='completed'){ say(r.status==='queued'?'순서 기다리는 중…':'연결 시험하는 중…'); continue; }
+      if(r.conclusion!=='success'){ out.innerHTML=`<span class="bad">❌ 시험 자체가 멈췄어요.</span> <a href="${esc(r.html_url)}" target="_blank" rel="noopener">자세히 ↗</a>`; btn.disabled=false; return; }
+      await new Promise(r=>setTimeout(r,2000));
+      const d=JSON.parse(await gh(`/contents/results/test/${id}.json?ref=main&t=${Date.now()}`,{raw:true}));
+      out.innerHTML=testHtml(d); btn.disabled=false; return;
+    }
+    out.innerHTML='<span class="bad">시간이 너무 오래 걸려요. 잠시 뒤 다시 눌러 주세요.</span>';
+  }catch(e){ out.innerHTML=`<span class="bad">테스트 실패: ${esc(e.code===404?'테스트 기능이 아직 깃허브에 없어요':e.message)}</span>`; }
+  btn.disabled=false;
 }
 let sodium=null;
 async function seal(pubB64,val){
