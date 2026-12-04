@@ -333,7 +333,7 @@ const CRIT=[['팔기쉬움·마진','💰 팔기 쉽고 마진 좋은'],['CS·�
 function renderPick(d){
   const cards=(d.선정||[]).map((p,i)=>{const c=chInfo(p), ss=c.스마트스토어, gm=c.지마켓||c.옥션;
     const why=p.추천이유||{};
-    const crit=CRIT.map(([k,label])=>{const xs=why[k]||[]; const unk=(k==='검색량'&&!d.검색량조회);
+    const crit=CRIT.map(([k,label])=>{const xs=why[k]||[]; const unk=(k==='검색량'&&p.검색량==null);
       return `<li><span class="h" ${unk?'style="color:var(--sub)"':''}>${unk?'?':xs.length?'✔':'–'} ${label}${unk?' (확인 전)':''}</span><br>${xs.length?xs.map(esc).join('<br>'):'<span class="muted">해당 없음</span>'}</li>`}).join('');
     return `<div class="pick">
     ${p.이미지URL?`<img src="${esc(p.이미지URL)}" alt="" onerror="this.style.display='none'">`:''}
@@ -350,7 +350,7 @@ function renderPick(d){
     ${p.비고?`<div class="muted" style="margin-top:6px;font-size:12.5px">공급사 메모: ${esc(p.비고)}</div>`:''}
     </div></div>`}).join('');
   const cand=(d.후보||[]).map(c=>{const ci=chInfo(c);return `<tr><td>${esc(c.공급사)}</td><td>${esc(c.상품명)} ${esc(c.규격||'')}${(c.주의||[]).length?`<br><small class="warn">⚠ ${esc(c.주의[0])}</small>`:''}</td><td>${won(c.공급가)}</td><td>${won(ci.스마트스토어.판매가)}<br><small class="muted">남는 돈 ${won(ci.스마트스토어.남는돈)}</small></td><td>${c.점수}</td></tr>`}).join('');
-  const note=d.검색량조회?'':'<p class="muted" style="font-size:13px">ℹ️ 네이버 검색량은 ⚙️설정 → "네이버 검색광고"에 키를 넣으면 자동으로 확인해 점수에 반영해요.</p>';
+  const note=d.검색량조회?'<p class="muted" style="font-size:13px">🔎 네이버 월 검색량은 기관총앱스(블랙키위와 같은 값)에서 자동 조회했어요.</p>':'<p class="muted" style="font-size:13px">ℹ️ 이번엔 검색량 조회에 실패해서 검색량 없이 골랐어요. 잠시 뒤 다시 눌러 보세요.</p>';
   return `<p class="muted">대표님 4가지 기준으로 점수를 매겨 공급사별로 골랐어요. 옵션은 1~2개로 단순하게, 가격 규칙에 걸리는 옵션은 빼고 등록해요. 마음에 드는 상품은 4번(상세페이지)으로 넘어가세요.</p>${note}
     <div class="grid">${cards||'<p class="muted">조건에 맞는 상품이 없었어요.</p>'}</div>
     <details style="margin-top:12px"><summary>다음 후보 보기</summary><table><tr><th>공급사</th><th>상품</th><th>공급가</th><th>스마트스토어</th><th>점수</th></tr>${cand}</table></details>`;
@@ -388,8 +388,8 @@ const MALLS=[
   {id:'naver',name:'네이버 스마트스토어',icon:'🟢',link:'https://apicenter.commerce.naver.com/',linkText:'커머스API센터에서 발급',
    help:'커머스API센터 → 애플리케이션 등록 → 애플리케이션 ID·시크릿 복사',
    fields:[['NAVER_CLIENT_ID','애플리케이션 ID (client_id)'],['NAVER_CLIENT_SECRET','애플리케이션 시크릿 (client_secret)']]},
-  {id:'naverad',name:'네이버 검색광고 (검색량 조회용)',icon:'🔎',link:'https://searchad.naver.com/',linkText:'네이버 검색광고에서 발급',
-   help:'상품 추천 때 월 검색량(5천~1만)을 자동 확인해요. 검색광고 → 도구 → API 사용 관리 → 라이선스·비밀키·고객ID 복사',
+  {id:'naverad',name:'네이버 검색광고 (선택 — 안 넣어도 됨)',icon:'🔎',link:'https://searchad.naver.com/',linkText:'네이버 검색광고에서 발급',
+   help:'검색량은 지금 기관총앱스에서 자동으로 확인해요. 그곳이 막힐 때를 대비한 예비용이라 비워둬도 돼요.',
    fields:[['NAVER_AD_API_KEY','액세스라이선스 (API Key)'],['NAVER_AD_SECRET','비밀키 (Secret Key)'],['NAVER_AD_CUSTOMER_ID','고객 ID (CUSTOMER_ID, 숫자)']]},
   {id:'esm',name:'지마켓·옥션 (ESM)',icon:'🔵',link:'https://www.esmplus.com/',linkText:'ESM PLUS에서 신청',
    help:'ESM PLUS 판매자 API 신청 후 받은 값을 넣어요. (발급 화면의 항목 이름이 조금 다를 수 있어요)',
