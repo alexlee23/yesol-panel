@@ -333,7 +333,8 @@ const CRIT=[['팔기쉬움·마진','💰 팔기 쉽고 마진 좋은'],['CS·�
 function renderPick(d){
   const cards=(d.선정||[]).map((p,i)=>{const c=chInfo(p), ss=c.스마트스토어, gm=c.지마켓||c.옥션;
     const why=p.추천이유||{};
-    const crit=CRIT.map(([k,label])=>{const xs=why[k]||[]; return `<li><span class="h">${xs.length?'✔':'–'} ${label}</span><br>${xs.length?xs.map(esc).join('<br>'):'<span class="muted">해당 없음</span>'}</li>`}).join('');
+    const crit=CRIT.map(([k,label])=>{const xs=why[k]||[]; const unk=(k==='검색량'&&!d.검색량조회);
+      return `<li><span class="h" ${unk?'style="color:var(--sub)"':''}>${unk?'?':xs.length?'✔':'–'} ${label}${unk?' (확인 전)':''}</span><br>${xs.length?xs.map(esc).join('<br>'):'<span class="muted">해당 없음</span>'}</li>`}).join('');
     return `<div class="pick">
     ${p.이미지URL?`<img src="${esc(p.이미지URL)}" alt="" onerror="this.style.display='none'">`:''}
     <div class="b"><span class="rank">추천 ${i+1}</span> <span class="sup ${esc(p.공급사)}">${esc(p.공급사)}</span> <span class="muted">${p.점수}점</span>
