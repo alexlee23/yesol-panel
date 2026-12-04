@@ -57,6 +57,14 @@
   .tag{display:inline-block;font-size:12px;background:var(--green2);color:var(--green);border-radius:20px;padding:2px 9px;margin:2px 4px 2px 0}
   .sup{font-size:12px;font-weight:700;color:#fff;background:var(--green);border-radius:6px;padding:2px 8px}
   .sup.하루{background:var(--brown)}
+  .pt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0}
+  .pt div{background:var(--green2);border-radius:8px;padding:7px 8px;font-size:12.5px;line-height:1.35}
+  .pt b{display:block;font-size:15px;color:var(--ink,#222)}
+  .crit{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px;line-height:1.5}
+  .crit li{margin:5px 0}
+  .crit .h{font-weight:700;font-size:12.5px;color:var(--green)}
+  .warn{color:var(--orange);font-size:13px;margin-top:6px}
+  .rank{font-size:12px;font-weight:700;background:#fff3d6;color:#9a6700;border-radius:6px;padding:2px 8px}
   .price{font-size:22px;font-weight:800;margin:6px 0 2px}
   .muted{color:var(--sub);font-size:13px}
   table{width:100%;border-collapse:collapse;font-size:13.5px}
@@ -103,7 +111,7 @@
     <div class="steps">
       <button class="step" data-s="watch" onclick="pickStep('watch')"><span class="n">1</span><span><b>가격·재고 확인<span class="badge auto">매일 아침 자동</span></b><small>공급사 가격이 오르거나 품절된 상품을 찾아요. 판매중 상품은 노란 줄로 먼저 보여드려요.</small></span></button>
       <button class="step" data-s="price" onclick="pickStep('price')"><span class="n">2</span><span><b>판매가 고치기</b><small>공급가를 넣으면 쇼핑몰별로 마진 20%가 남는 가격을 계산해요.</small></span></button>
-      <button class="step" data-s="select" onclick="pickStep('select')"><span class="n">3</span><span><b>신상품 고르기</b><small>망고·하루팜에서 팔 만한 상품을 공급사별로 1개씩 골라요. (미리보기만)</small></span></button>
+      <button class="step" data-s="select" onclick="pickStep('select')"><span class="n">3</span><span><b>상품 추천하기</b><small>팔기 쉽고·CS 적고·유명 산지·검색량 좋은 상품을 마진과 이유까지 골라 드려요.</small></span></button>
       <button class="step" data-s="detail" onclick="pickStep('detail')"><span class="n">4</span><span><b>상세페이지 만들기</b><small>고른 상품 사진으로 상세페이지를 만들어요.</small></span></button>
       <button class="step soon" data-s="upload" onclick="pickStep('upload')"><span class="n">5</span><span><b>쇼핑몰에 올리기<span class="badge need">설정 필요</span></b><small>스마트스토어·지마켓·옥션에 등록해요. ⚙️설정에 쇼핑몰 연결 정보를 넣으면 버튼 하나로 돼요.</small></span></button>
       <button class="step" data-s="cs" onclick="pickStep('cs')"><span class="n">6</span><span><b>문의·리뷰 답글</b><small>자주 쓰는 답글을 골라서 써요. (쇼핑몰 연결 전에는 복사해서 붙여넣기)</small></span></button>
@@ -196,7 +204,7 @@
 const mem={};
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return mem[k]}},set(k,v){try{localStorage.setItem(k,v)}catch(e){mem[k]=v}},del(k){try{localStorage.removeItem(k)}catch(e){delete mem[k]}}};
 const FEES={스마트스토어:0.055,지마켓:0.13,옥션:0.13};
-const STEPS={watch:'1. 가격·재고 확인',select:'3. 신상품 고르기'};
+const STEPS={watch:'1. 가격·재고 확인',select:'3. 상품 추천하기'};
 let cfg=null, step=null, polling=null, runInfo=null;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -316,18 +324,35 @@ async function loadResult(){
   $('resBody').innerHTML = d.오류 ? `<p class="bad">오류: ${esc(d.오류)}</p>` : (step==='watch'?renderWatch(d):renderPick(d));
 }
 function chPrices(cost,mg=0.2){ const o={}; for(const [ch,f] of Object.entries(FEES)) o[ch]=Math.ceil(cost/(1-f-mg)/100)*100; return o; }
+/* 매체별 가격·남는돈: 엔진 결과(채널별가격)가 있으면 그것, 없으면 여기서 계산 */
+function chInfo(p){
+  if(p.채널별가격&&p.채널별가격.스마트스토어) return p.채널별가격;
+  const o={}; for(const [ch,f] of Object.entries(FEES)){ const s=Math.ceil(p.공급가/(1-f-0.2)/100)*100, m=Math.round(s*(1-f)-p.공급가); o[ch]={판매가:s,남는돈:m,마진율:m/s}; } return o;
+}
+const CRIT=[['팔기쉬움·마진','💰 팔기 쉽고 마진 좋은'],['CS·품질','🛡️ CS 적고 품질 좋은'],['특산물','🏔️ 지역 특산물·유명 산지'],['검색량','🔎 네이버 월 검색량 5천~1만']];
 function renderPick(d){
-  const cards=(d.선정||[]).map(p=>{const pr=chPrices(p.공급가);return `<div class="pick">
+  const cards=(d.선정||[]).map((p,i)=>{const c=chInfo(p), ss=c.스마트스토어, gm=c.지마켓||c.옥션;
+    const why=p.추천이유||{};
+    const crit=CRIT.map(([k,label])=>{const xs=why[k]||[]; return `<li><span class="h">${xs.length?'✔':'–'} ${label}</span><br>${xs.length?xs.map(esc).join('<br>'):'<span class="muted">해당 없음</span>'}</li>`}).join('');
+    return `<div class="pick">
     ${p.이미지URL?`<img src="${esc(p.이미지URL)}" alt="" onerror="this.style.display='none'">`:''}
-    <div class="b"><span class="sup ${esc(p.공급사)}">${esc(p.공급사)}</span> <span class="muted">${p.점수}점</span>
+    <div class="b"><span class="rank">추천 ${i+1}</span> <span class="sup ${esc(p.공급사)}">${esc(p.공급사)}</span> <span class="muted">${p.점수}점</span>
     <div style="font-weight:700;margin-top:8px">${esc(p.원본상품명||p.상품명)}</div>
-    <div class="muted" style="margin-top:4px">공급가 ${won(p.공급가)}</div>
-    <div style="margin-top:6px">스마트스토어 <b>${won(pr.스마트스토어)}</b> · 지마켓·옥션 <b>${won(pr.지마켓)}</b></div>
-    <div style="margin-top:8px">${(p.선정이유||[]).map(w=>`<span class="tag">${esc(w)}</span>`).join('')}</div></div></div>`}).join('');
-  const cand=(d.후보||[]).map(c=>`<tr><td>${esc(c.공급사)}</td><td>${esc(c.상품명)} ${esc(c.규격)}</td><td>${won(c.공급가)}</td><td>${c.점수}</td></tr>`).join('');
-  return `<p class="muted">미리보기예요. 마음에 드는 상품이 있으면 4번(상세페이지)으로 넘어가세요.</p>
+    <div class="muted" style="margin-top:4px">${p.산지?`산지 ${esc(p.산지)} · `:''}공급가 <b>${won(p.공급가)}</b>${p.검색어?` · 검색어 '${esc(p.검색어)}'${p.검색량!=null?` 월 ${Number(p.검색량).toLocaleString()}회`:''}`:''}</div>
+    <div class="pt">
+      <div>스마트스토어<b>${won(ss.판매가)}</b>남는 돈 ${won(ss.남는돈)}</div>
+      <div>지마켓·옥션<b>${won(gm.판매가)}</b>남는 돈 ${won(gm.남는돈)}</div>
+      <div>마진<b>${Math.round(ss.마진율*100)}%</b>수수료 뗀 뒤</div>
+    </div>
+    <ul class="crit">${crit}</ul>
+    ${(p.주의||[]).length?`<div class="warn">⚠ ${(p.주의).map(esc).join('<br>⚠ ')}</div>`:''}
+    ${p.비고?`<div class="muted" style="margin-top:6px;font-size:12.5px">공급사 메모: ${esc(p.비고)}</div>`:''}
+    </div></div>`}).join('');
+  const cand=(d.후보||[]).map(c=>{const ci=chInfo(c);return `<tr><td>${esc(c.공급사)}</td><td>${esc(c.상품명)} ${esc(c.규격||'')}${(c.주의||[]).length?`<br><small class="warn">⚠ ${esc(c.주의[0])}</small>`:''}</td><td>${won(c.공급가)}</td><td>${won(ci.스마트스토어.판매가)}<br><small class="muted">남는 돈 ${won(ci.스마트스토어.남는돈)}</small></td><td>${c.점수}</td></tr>`}).join('');
+  const note=d.검색량조회?'':'<p class="muted" style="font-size:13px">ℹ️ 네이버 검색량은 ⚙️설정 → "네이버 검색광고"에 키를 넣으면 자동으로 확인해 점수에 반영해요.</p>';
+  return `<p class="muted">대표님 4가지 기준으로 점수를 매겨 공급사별로 골랐어요. 옵션은 1~2개로 단순하게, 가격 규칙에 걸리는 옵션은 빼고 등록해요. 마음에 드는 상품은 4번(상세페이지)으로 넘어가세요.</p>${note}
     <div class="grid">${cards||'<p class="muted">조건에 맞는 상품이 없었어요.</p>'}</div>
-    <details style="margin-top:12px"><summary>다음 후보</summary><table><tr><th>공급사</th><th>상품</th><th>공급가</th><th>점수</th></tr>${cand}</table></details>`;
+    <details style="margin-top:12px"><summary>다음 후보 보기</summary><table><tr><th>공급사</th><th>상품</th><th>공급가</th><th>스마트스토어</th><th>점수</th></tr>${cand}</table></details>`;
 }
 function renderWatch(d){
   const v=d.변동||[];
@@ -362,6 +387,9 @@ const MALLS=[
   {id:'naver',name:'네이버 스마트스토어',icon:'🟢',link:'https://apicenter.commerce.naver.com/',linkText:'커머스API센터에서 발급',
    help:'커머스API센터 → 애플리케이션 등록 → 애플리케이션 ID·시크릿 복사',
    fields:[['NAVER_CLIENT_ID','애플리케이션 ID (client_id)'],['NAVER_CLIENT_SECRET','애플리케이션 시크릿 (client_secret)']]},
+  {id:'naverad',name:'네이버 검색광고 (검색량 조회용)',icon:'🔎',link:'https://searchad.naver.com/',linkText:'네이버 검색광고에서 발급',
+   help:'상품 추천 때 월 검색량(5천~1만)을 자동 확인해요. 검색광고 → 도구 → API 사용 관리 → 라이선스·비밀키·고객ID 복사',
+   fields:[['NAVER_AD_API_KEY','액세스라이선스 (API Key)'],['NAVER_AD_SECRET','비밀키 (Secret Key)'],['NAVER_AD_CUSTOMER_ID','고객 ID (CUSTOMER_ID, 숫자)']]},
   {id:'esm',name:'지마켓·옥션 (ESM)',icon:'🔵',link:'https://www.esmplus.com/',linkText:'ESM PLUS에서 신청',
    help:'ESM PLUS 판매자 API 신청 후 받은 값을 넣어요. (발급 화면의 항목 이름이 조금 다를 수 있어요)',
    fields:[['ESM_MASTER_ID','ESM 마스터 ID'],['ESM_API_KEY','API 인증키 (Secret Key)'],['GMARKET_SELLER_ID','지마켓 판매자 ID'],['AUCTION_SELLER_ID','옥션 판매자 ID']]},
